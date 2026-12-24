@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: honest-mirror-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health

@@ -1,0 +1,1 @@
+export default function ThankYou(){return <main><div className="container card result"><h1 className="title">Thank you</h1><p>Your honest words have been submitted.</p><a className="button" href="/">Return home</a></div></main>}

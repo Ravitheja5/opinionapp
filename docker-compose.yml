@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: honest_mirror
+      POSTGRES_USER: honest_mirror
+      POSTGRES_PASSWORD: honest_mirror
+    ports: ["5432:5432"]
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/honest_mirror
+      DATABASE_USERNAME: honest_mirror
+      DATABASE_PASSWORD: honest_mirror
+      APP_FRONTEND_ORIGIN: http://localhost:3000
+    ports: ["8080:8080"]
+    depends_on: [postgres]

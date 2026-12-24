@@ -1,0 +1,83 @@
+package in.honestmirror.service;
+import in.honestmirror.dto.Dtos.*;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.*;
+import java.util.*;
+
+@Service
+public class HonestMirrorService {
+ private final JdbcTemplate jdbc; private final Clock clock; private final SecureRandom random=new SecureRandom();
+ public HonestMirrorService(JdbcTemplate jdbc, Clock clock){this.jdbc=jdbc;this.clock=clock;}
+ private String random(int bytes){byte[] b=new byte[bytes];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
+ private String sha256(String s){try{var d=MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));var out=new StringBuilder();for(byte b:d)out.append(String.format("%02x",b));return out.toString();}catch(Exception e){throw new IllegalStateException(e);}}
+ public CampaignStatus campaign(){
+  return campaignAt(ZonedDateTime.now(clock).withZoneSameInstant(ZoneId.of("Asia/Kolkata")));
+ }
+ public CampaignStatus campaignAt(ZonedDateTime now){
+  now=now.withZoneSameInstant(ZoneId.of("Asia/Kolkata"));
+  ZonedDateTime start=ZonedDateTime.of(2026,12,31,0,0,0,0,ZoneId.of("Asia/Kolkata"));
+  ZonedDateTime end=ZonedDateTime.of(2027,1,3,0,0,0,0,ZoneId.of("Asia/Kolkata"));
+  boolean live=!now.isBefore(start)&&now.isBefore(end);
+  String state=!now.isBefore(start)?(live?"LIVE":"CLOSED"):"SCHEDULED";
+  return new CampaignStatus(state,live,live,live);
+ }
+ @Transactional public MirrorCreated create(CreateMirrorRequest r){
+  if(!campaign().acceptsMirrors()) throw new IllegalStateException("Campaign is not accepting mirrors");
+  List<String> requested=r.questionCodes();
+  if(requested!=null&&!requested.isEmpty()&&(requested.size()>8||new HashSet<>(requested).size()!=requested.size())) throw new IllegalArgumentException("Select between 1 and 8 unique questions");
+  UUID creator=UUID.randomUUID(),mirror=UUID.randomUUID(); String slug=r.displayName().toLowerCase().replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","")+"-"+random(5).toLowerCase(); String claim=random(24);
+  jdbc.update("insert into creators(id,email,display_name) values (?,null,?)",creator,r.displayName());
+  jdbc.update("insert into mirrors(id,creator_id,slug,display_name,claim_token_hash) values (?,?,?,?,?)",mirror,creator,slug,r.displayName(),sha256(claim));
+   List<String> codes=r.questionCodes();
+   if(codes==null||codes.isEmpty()) codes=List.of("real-best","real-habit","real-respect","deep-memory","deep-different","deep-never-change","funny-predictable","funny-famous");
+   int index=0;
+   for(String code:codes){
+    UUID question=jdbc.queryForObject("select id from questions where code=?",UUID.class,code);
+    jdbc.update("insert into mirror_questions(mirror_id,question_id,sort_order) values (?,?,?)",mirror,question,index++);
+   }
+   UUID optional=jdbc.queryForObject("select id from questions where code=?",UUID.class,"optional-anything");
+   jdbc.update("insert into mirror_questions(mirror_id,question_id,sort_order) values (?,?,?)",mirror,optional,index);
+  return new MirrorCreated(mirror,slug,claim);
+ }
+ public Map<String,Object> getMirror(String slug){
+   Map<String,Object> mirror=jdbc.queryForMap("select id,slug,display_name,status from mirrors where slug=?",slug);
+   List<Map<String,Object>> questions=jdbc.query("select q.code,q.prompt,mq.sort_order from mirror_questions mq join questions q on q.id=mq.question_id where mq.mirror_id=? and q.code<> 'optional-anything' order by mq.sort_order",(rs,n)->Map.of("code",rs.getString("code"),"prompt",rs.getString("prompt"),"sortOrder",rs.getInt("sort_order")),mirror.get("id"));
+   mirror.put("questions",questions);
+   return mirror;
+ }
+ @Transactional public void submit(String slug,SubmitResponseRequest r){
+  if(!campaign().acceptsResponses()) throw new IllegalStateException("Campaign is not accepting responses");
+  UUID mirror=jdbc.queryForObject("select id from mirrors where slug=?",UUID.class,slug);
+  String fp=r.fingerprint()!=null&&r.fingerprint().length()>0?sha256(r.fingerprint()):sha256("anonymous-"+UUID.randomUUID());
+  UUID response=UUID.randomUUID();
+  try{jdbc.update("insert into responses(id,mirror_id,respondent_name,fingerprint_hash) values (?,?,?,?)",response,mirror,r.respondentName(),fp);}
+  catch(DuplicateKeyException e){throw new IllegalArgumentException("Duplicate response");}
+  for(var answer:r.answers()){
+   UUID question=jdbc.queryForObject("select q.id from questions q join mirror_questions mq on mq.question_id=q.id where mq.mirror_id=? and q.code=?",UUID.class,mirror,answer.questionCode());
+   jdbc.update("insert into response_answers(id,response_id,question_id,answer_text) values (?,?,?,?)",UUID.randomUUID(),response,question,answer.answerText());
+  }
+ }
+
+ public DashboardResponse dashboard(String slug,String claimToken){
+  UUID mirror=jdbc.queryForObject("select id from mirrors where slug=?",UUID.class,slug);
+  String stored=jdbc.queryForObject("select claim_token_hash from mirrors where id=?",String.class,mirror);
+  if(claimToken==null||!sha256(claimToken).equals(stored)) throw new SecurityException("Invalid claim token");
+  long total=jdbc.queryForObject("select count(*) from responses where mirror_id=?",Long.class,mirror);
+  Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
+  boolean unlocked=unlockedCount!=null&&unlockedCount>0;
+  List<String> free=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?",(rs,n)->rs.getString("answer_text"),mirror,unlocked?100:1);
+  return new DashboardResponse(total,unlocked?total: (total>1?1:total),free);
+ }
+
+ @Transactional public void report(AbuseReportRequest r){
+  UUID mirror=null;
+  try{mirror=jdbc.queryForObject("select id from mirrors where slug=?",UUID.class,r.mirrorSlug());}catch(org.springframework.dao.EmptyResultDataAccessException ignored){}
+  jdbc.update("insert into abuse_reports(id,mirror_id,reason) values (?,?,?)",UUID.randomUUID(),mirror,r.reason());
+ }
+}
