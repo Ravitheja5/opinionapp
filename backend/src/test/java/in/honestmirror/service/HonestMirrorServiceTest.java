@@ -17,13 +17,14 @@ class HonestMirrorServiceTest {
   }
 
   @Test void scheduledBeforeCampaignStart(){
-    var status=serviceAt("2026-12-30T18:29:59Z",mock(JdbcTemplate.class)).campaign();
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    var status=serviceAt("2026-12-23T18:29:59Z",jdbc).campaignAt(ZonedDateTime.parse("2026-12-23T23:59:59+05:30"));
     assertEquals("SCHEDULED",status.state());
     assertFalse(status.acceptsMirrors());
   }
 
   @Test void liveAtCampaignStart(){
-    var status=serviceAt("2026-12-30T18:30:00Z",mock(JdbcTemplate.class)).campaign();
+    var status=serviceAt("2026-12-23T18:30:00Z",mock(JdbcTemplate.class)).campaign();
     assertEquals("LIVE",status.state());
     assertTrue(status.acceptsResponses());
   }

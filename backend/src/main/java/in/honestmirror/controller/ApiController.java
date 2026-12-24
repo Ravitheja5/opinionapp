@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins="${APP_FRONTEND_ORIGIN:http://localhost:3000}")
 public class ApiController {
  private final HonestMirrorService service;
  public ApiController(HonestMirrorService service){this.service=service;}

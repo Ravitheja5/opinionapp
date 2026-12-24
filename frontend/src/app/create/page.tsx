@@ -69,13 +69,18 @@ export default function CreatePage(){
  }
  async function submit(event:FormEvent){
   event.preventDefault();
-  if(busy||(!previewEnabled&&(campaignLoading||!campaign?.acceptsMirrors)))return;
+  if(busy||(!previewEnabled&&campaignLoading))return;
+  if(!previewEnabled&&campaign&&!campaign.acceptsMirrors){
+   setError("Page creation is currently unavailable. Please try again later.");
+   return;
+  }
+  if(!name.trim()){setError("Enter your name or nickname.");return;}
   setBusy(true);setError("");
   if(previewEnabled){setCreated({slug:"sample-mirror",claim:"SAMPLE-CLAIM-TOKEN-NOT-A-REAL-TOKEN"});setBusy(false);return;}
   try{
    const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
    const r=await fetch(`${base}/api/mirrors`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({displayName:name,questionCodes:selected})});
-   if(!r.ok){if(r.status===409){setError("Page creation opens on December 31, 2026.");return;}throw new Error(await r.text());}
+   if(!r.ok){if(r.status===409){setError("Page creation is currently unavailable. Please try again later.");return;}throw new Error(await r.text());}
    const d=await r.json();setCreated({slug:d.slug,claim:d.claimToken});sessionStorage.setItem(`mirror-claim-${d.slug}`,d.claimToken);
   }catch{setError("We couldn't create your page. Please try again.");}finally{setBusy(false);}
  }
@@ -86,7 +91,7 @@ export default function CreatePage(){
   <h1 className="title">Create your page</h1><p className="subtitle">Pick the questions friends will answer about you.</p>
   {previewEnabled&&<section className="create-error"><div><span className="create-error-label">Development Preview Mode</span><p>Sample page only — this action creates no real records.</p></div></section>}
   {error&&<section className="create-error" role="alert"><div><span className="create-error-label">Please check this</span><p>{error}</p></div><a className="button secondary" href="/">Home</a></section>}
-  {!previewEnabled&&!campaignLoading&&campaign&&!campaign.acceptsMirrors&&!error&&<section className="create-error"><div><span className="create-error-label">Not open yet</span><p>Page creation opens on December 31, 2026.</p></div><a className="button secondary" href="/">Home</a></section>}
+  {!previewEnabled&&!campaignLoading&&campaign&&!campaign.acceptsMirrors&&!error&&<section className="create-error"><div><span className="create-error-label">Not available yet</span><p>Page creation is currently unavailable. Please try again later.</p></div><a className="button secondary" href="/">Home</a></section>}
   <form onSubmit={submit}>
    <section className="card form"><label>Your name or nickname<input required maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="How should friends address you?" /></label></section>
    <section className="question-picker">
@@ -99,7 +104,7 @@ export default function CreatePage(){
     </div>
    </section>
    <section className="card preview-card"><h2>Friends will see questions like this</h2><p>{categories.flatMap(c=>c.questions).find(q=>selected.includes(q.code))?.text}</p><small>One question at a time • Skip if you want • 1000 characters per answer</small></section>
-   <button className="button create-submit" disabled={busy||(!previewEnabled&&(campaignLoading||!campaign?.acceptsMirrors))}>{busy?"Creating…":!previewEnabled&&campaignLoading?"Checking availability…":"Create your page"}</button>
+    <button type="submit" className="button create-submit" disabled={busy||(!previewEnabled&&(campaignLoading||!campaign?.acceptsMirrors))}>{busy?"Creating…":!previewEnabled&&campaignLoading?"Checking availability…":!previewEnabled&&campaign&&!campaign.acceptsMirrors?"Create your page — unavailable":"Create your page"}</button>
   </form>
  </div></main>;
 }

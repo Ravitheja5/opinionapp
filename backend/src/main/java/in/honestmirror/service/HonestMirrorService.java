@@ -4,6 +4,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -13,24 +15,36 @@ import java.util.*;
 @Service
 public class HonestMirrorService {
  private final JdbcTemplate jdbc; private final Clock clock; private final SecureRandom random=new SecureRandom();
+ @Value("${campaign.payments-enabled:false}") private boolean paymentsEnabled;
+ @Value("${razorpay.key-id:}") private String razorpayKeyId;
+ @Value("${razorpay.key-secret:}") private String razorpayKeySecret;
+ @Value("${razorpay.webhook-secret:}") private String razorpayWebhookSecret;
  public HonestMirrorService(JdbcTemplate jdbc, Clock clock){this.jdbc=jdbc;this.clock=clock;}
  private String random(int bytes){byte[] b=new byte[bytes];random.nextBytes(b);return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
  private String sha256(String s){try{var d=MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));var out=new StringBuilder();for(byte b:d)out.append(String.format("%02x",b));return out.toString();}catch(Exception e){throw new IllegalStateException(e);}}
  public CampaignStatus campaign(){
-  return campaignAt(ZonedDateTime.now(clock).withZoneSameInstant(ZoneId.of("Asia/Kolkata")));
+  ZonedDateTime now=ZonedDateTime.now(clock).withZoneSameInstant(ZoneId.of("Asia/Kolkata"));
+  try{
+   OffsetDateTime storedStart=jdbc.queryForObject("select starts_at from campaign_settings order by starts_at desc limit 1",OffsetDateTime.class);
+   OffsetDateTime storedEnd=jdbc.queryForObject("select ends_at from campaign_settings order by starts_at desc limit 1",OffsetDateTime.class);
+   if(storedStart!=null&&storedEnd!=null)return campaignAt(now,storedStart.atZoneSameInstant(ZoneId.of("Asia/Kolkata")),storedEnd.atZoneSameInstant(ZoneId.of("Asia/Kolkata")));
+  }catch(DataAccessException | IllegalArgumentException ignored){}
+  return campaignAt(now);
  }
  public CampaignStatus campaignAt(ZonedDateTime now){
+  return campaignAt(now,ZonedDateTime.of(2026,12,24,0,0,0,0,ZoneId.of("Asia/Kolkata")),ZonedDateTime.of(2027,1,3,0,0,0,0,ZoneId.of("Asia/Kolkata")));
+ }
+ private CampaignStatus campaignAt(ZonedDateTime now,ZonedDateTime start,ZonedDateTime end){
   now=now.withZoneSameInstant(ZoneId.of("Asia/Kolkata"));
-  ZonedDateTime start=ZonedDateTime.of(2026,12,31,0,0,0,0,ZoneId.of("Asia/Kolkata"));
-  ZonedDateTime end=ZonedDateTime.of(2027,1,3,0,0,0,0,ZoneId.of("Asia/Kolkata"));
   boolean live=!now.isBefore(start)&&now.isBefore(end);
   String state=!now.isBefore(start)?(live?"LIVE":"CLOSED"):"SCHEDULED";
-  return new CampaignStatus(state,live,live,live);
+  boolean paymentsLive=live&&paymentsEnabled&&razorpayKeyId!=null&&!razorpayKeyId.isBlank()&&razorpayKeySecret!=null&&!razorpayKeySecret.isBlank()&&razorpayWebhookSecret!=null&&!razorpayWebhookSecret.isBlank();
+  return new CampaignStatus(state,live,live,paymentsLive);
  }
  @Transactional public MirrorCreated create(CreateMirrorRequest r){
-  if(!campaign().acceptsMirrors()) throw new IllegalStateException("Campaign is not accepting mirrors");
   List<String> requested=r.questionCodes();
   if(requested!=null&&!requested.isEmpty()&&(requested.size()>8||new HashSet<>(requested).size()!=requested.size())) throw new IllegalArgumentException("Select between 1 and 8 unique questions");
+  if(!campaign().acceptsMirrors()) throw new IllegalStateException("Campaign is not accepting mirrors");
   UUID creator=UUID.randomUUID(),mirror=UUID.randomUUID(); String slug=r.displayName().toLowerCase().replaceAll("[^a-z0-9]+","-").replaceAll("^-|-$","")+"-"+random(5).toLowerCase(); String claim=random(24);
   jdbc.update("insert into creators(id,email,display_name) values (?,null,?)",creator,r.displayName());
   jdbc.update("insert into mirrors(id,creator_id,slug,display_name,claim_token_hash) values (?,?,?,?,?)",mirror,creator,slug,r.displayName(),sha256(claim));
