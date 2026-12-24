@@ -97,7 +97,9 @@ public class HonestMirrorService {
   Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
   boolean unlocked=unlockedCount!=null&&unlockedCount>0;
   List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at",(rs,n)->rs.getString("answer_text"),mirror);
-  return new PrivateDashboardResponse(unlocked,answers);
+  String slug=jdbc.queryForObject("select slug from mirrors where id=?",String.class,mirror);
+  if(!unlocked) throw new SecurityException("Payment not verified");
+  return new PrivateDashboardResponse(true,slug,answers);
  }
 
  @Transactional public void report(AbuseReportRequest r){

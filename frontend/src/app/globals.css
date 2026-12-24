@@ -65,7 +65,12 @@ a { color:inherit; text-decoration:none; }
 .feedback-card textarea { width:100%; min-height:180px; border-radius:16px; border:1px solid #ffffff26; background:#10082066; color:white; padding:16px; }
 .feedback-actions { display:flex; justify-content:space-between; gap:12px; margin-top:18px; }.feedback-actions .button { min-width:130px; }
 .optional { color:#bbb2c8; margin-top:-18px; }.name-choice { border:0; display:grid; gap:10px; margin-top:20px;padding:0; }.name-choice legend { margin-bottom:8px; }.name-choice label { display:flex; gap:8px; }.name-field { display:grid; gap:8px; margin-top:12px; }.privacy-note { color:#aaa1b6;font-size:12px;line-height:1.5;margin-top:16px; }
+.secret-section { max-width:760px; margin:30px auto 70px; padding:28px; background:#ffffff0b; border:1px solid #e9b95f55; border-radius:22px; }
+.secret-section h2 { font-family:Georgia,serif;font-weight:400;font-size:32px;margin:0 0 8px; }.secret-section>p { color:#bbb2c8; }
+.secret-form { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:end; }.secret-form label { grid-column:1/-1; }.secret-form input { width:100%; background:#ffffff0a;border:1px solid #ffffff24;border-radius:12px;padding:14px 16px;color:white; }
 @media (max-width:640px) {
+  .nav { height:64px; }.nav-links { gap:14px; }.hero { margin:48px auto 60px; }.hero h1 { font-size:43px; }.steps { grid-template-columns:1fr; }.grid { grid-template-columns:1fr; }.title { font-size:38px; }.container { margin-top:28px; }
+  .secret-section { margin:20px 24px 50px;padding:20px; }.secret-form { grid-template-columns:1fr; }.secret-form .button { width:100%; }
   .nav { height:64px; }.nav-links { gap:14px; }.hero { margin:48px auto 60px; }.hero h1 { font-size:43px; }.steps { grid-template-columns:1fr; }.grid { grid-template-columns:1fr; }.title { font-size:38px; }.container { margin-top:28px; }
   .create-error { align-items:stretch; flex-direction:column; gap:16px; padding:18px; }.create-error p { font-size:18px; }.create-error .button { text-align:center; justify-content:center; }
   .preview-banner { flex-wrap:wrap; gap:6px 10px; text-align:center; }

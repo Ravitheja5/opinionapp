@@ -1,4 +1,28 @@
+"use client";
+
+import { FormEvent,useState } from "react";
+import { useRouter } from "next/navigation";
+
 export default function Home() {
+  const router=useRouter();
+  const [secretCode,setSecretCode]=useState("");
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+
+  async function viewMirror(event:FormEvent){
+    event.preventDefault();
+    if(!secretCode.trim()){setError("Invalid Secret Code. Please try again.");return;}
+    setBusy(true);setError("");
+    try{
+      const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
+      const response=await fetch(`${base}/api/private/dashboard/access`,{method:"POST",headers:{ "Content-Type":"application/json" },body:JSON.stringify({secretCode})});
+      if(!response.ok){setError("Invalid Secret Code. Please try again.");return;}
+      const dashboard=await response.json();
+      sessionStorage.setItem("honest-mirror-private-dashboard",JSON.stringify(dashboard));
+      router.push("/private-dashboard");
+    }catch{setError("Invalid Secret Code. Please try again.");}finally{setBusy(false);}
+  }
+
   return (
     <main className="page-shell">
       <nav className="nav">
@@ -16,6 +40,16 @@ export default function Home() {
         <article><b>01</b><h2>Create your page</h2><p>Choose questions and name your page.</p></article>
         <article><b>02</b><h2>Share it</h2><p>Send the link to friends you trust.</p></article>
         <article><b>03</b><h2>Read honest answers</h2><p>See what friends think about you.</p></article>
+      </section>
+      <section className="secret-section" aria-labelledby="secret-title">
+        <h2 id="secret-title">Already created your Mirror?</h2>
+        <p>Enter the private Secret Code from your payment confirmation.</p>
+        <form onSubmit={viewMirror} className="secret-form">
+          <label htmlFor="secret-code">Secret Code</label>
+          <input id="secret-code" type="password" autoComplete="off" value={secretCode} onChange={e=>setSecretCode(e.target.value)} />
+          <button type="submit" className="button" disabled={busy}>{busy?"Checking…":"View My Mirror"}</button>
+        </form>
+        {error&&<p className="notice" role="alert">{error}</p>}
       </section>
     </main>
   );

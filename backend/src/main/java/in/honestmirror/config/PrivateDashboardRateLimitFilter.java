@@ -14,7 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class PrivateDashboardRateLimitFilter extends OncePerRequestFilter {
   private final Map<String,Window> windows=new ConcurrentHashMap<>();
   @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
-    if(!"/api/private/dashboard".equals(request.getRequestURI())){chain.doFilter(request,response);return;}
+    if(!"/api/private/dashboard".equals(request.getRequestURI())&&!"/api/private/dashboard/access".equals(request.getRequestURI())){chain.doFilter(request,response);return;}
     String key=request.getRemoteAddr();
     long now=System.currentTimeMillis();
     Window window=windows.compute(key,(k,v)->v==null||now-v.start>=60_000?new Window(now,1):new Window(v.start,v.count+1));

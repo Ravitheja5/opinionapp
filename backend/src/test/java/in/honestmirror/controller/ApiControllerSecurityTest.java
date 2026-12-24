@@ -3,6 +3,7 @@ package in.honestmirror.controller;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import in.honestmirror.service.HonestMirrorService;
 import org.junit.jupiter.api.Test;
@@ -49,5 +50,25 @@ class ApiControllerSecurityTest {
 
   @Test void adminRequiresAuthentication() throws Exception {
     mvc.perform(get("/api/admin/monitoring")).andExpect(status().isForbidden());
+  }
+
+  @Test void privateDashboardRequiresBearerToken() throws Exception {
+    mvc.perform(get("/api/private/dashboard")).andExpect(status().isUnauthorized());
+  }
+
+  @Test void privateDashboardUnknownBearerReturnsUnauthorized() throws Exception {
+    org.mockito.Mockito.when(service.privateDashboard(org.mockito.ArgumentMatchers.eq("unknown")))
+      .thenThrow(new SecurityException("Invalid private link"));
+    mvc.perform(get("/api/private/dashboard").header("Authorization","Bearer unknown"))
+      .andExpect(status().isUnauthorized());
+  }
+
+  @Test void secretCodeAccessInvalidIsGenericUnauthorized() throws Exception {
+    org.mockito.Mockito.when(service.privateDashboard(org.mockito.ArgumentMatchers.eq("bad-code")))
+      .thenThrow(new SecurityException("Invalid private link"));
+    mvc.perform(post("/api/private/dashboard/access").contentType(MediaType.APPLICATION_JSON)
+      .content("{\"secretCode\":\"bad-code\"}"))
+      .andExpect(status().isUnauthorized())
+      .andExpect(jsonPath("$.error").value("Invalid Secret Code. Please try again."));
   }
 }

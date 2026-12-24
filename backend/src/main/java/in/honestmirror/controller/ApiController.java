@@ -23,6 +23,11 @@ public class ApiController {
   if(authorization==null||!authorization.startsWith("Bearer ")) throw new SecurityException("Private link required");
   return service.privateDashboard(authorization.substring(7).trim());
  }
+ @PostMapping("/private/dashboard/access")
+ public ResponseEntity<?> secretCodeAccess(@Valid @RequestBody SecretCodeRequest request){
+  try{return ResponseEntity.ok(service.privateDashboard(request.secretCode()));}
+  catch(SecurityException exception){return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error","Invalid Secret Code. Please try again."));}
+ }
  @PostMapping("/reports") public ResponseEntity<Void> report(@Valid @RequestBody AbuseReportRequest r){service.report(r);return ResponseEntity.accepted().build();}
  @ExceptionHandler(IllegalArgumentException.class) public ResponseEntity<Map<String,String>> bad(IllegalArgumentException e){return ResponseEntity.badRequest().body(Map.of("error",e.getMessage()));}
  @ExceptionHandler(IllegalStateException.class) public ResponseEntity<Map<String,String>> closed(IllegalStateException e){return ResponseEntity.status(409).body(Map.of("error",e.getMessage()));}

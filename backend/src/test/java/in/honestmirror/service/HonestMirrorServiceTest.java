@@ -68,4 +68,27 @@ class HonestMirrorServiceTest {
     assertThrows(IllegalArgumentException.class,()->service.create(new CreateMirrorRequest("Test",java.util.List.of("one","one"))));
     verifyNoInteractions(jdbc);
   }
+
+  @Test void privateDashboardAcceptsMatchingStoredTokenHash(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    UUID mirror=UUID.randomUUID();
+    when(jdbc.queryForObject(eq("select mirror_id from private_dashboard_access where token_hash=?"),eq(UUID.class),eq(sha256("private-token")))).thenReturn(mirror);
+    when(jdbc.queryForObject(eq("select count(*) from unlocks where mirror_id=?"),eq(Integer.class),eq(mirror))).thenReturn(1);
+    when(jdbc.query(eq("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at"),any(org.springframework.jdbc.core.RowMapper.class),eq(mirror))).thenReturn(java.util.List.of("Kind"));
+    var service=serviceAt("2026-12-24T00:00:00Z",jdbc);
+    var result=service.privateDashboard("private-token");
+    assertTrue(result.unlocked());
+    assertEquals(java.util.List.of("Kind"),result.answers());
+  }
+
+  @Test void privateDashboardRejectsUnknownToken(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    when(jdbc.queryForObject(eq("select mirror_id from private_dashboard_access where token_hash=?"),eq(UUID.class),anyString())).thenThrow(new org.springframework.dao.EmptyResultDataAccessException(1));
+    var service=serviceAt("2026-12-24T00:00:00Z",jdbc);
+    assertThrows(SecurityException.class,()->service.privateDashboard("unknown"));
+  }
+
+  private static String sha256(String value){
+    try{var digest=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));var out=new StringBuilder();for(byte b:digest)out.append(String.format("%02x",b));return out.toString();}catch(Exception e){throw new RuntimeException(e);}
+  }
 }

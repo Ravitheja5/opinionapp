@@ -10,5 +10,6 @@ public class Dtos {
  public record CampaignStatus(String state,boolean acceptsMirrors,boolean acceptsResponses,boolean acceptsPayments){}
  public record DashboardResponse(long totalResponses,long unlockedResponses,List<String> freeResponses){}
  public record AbuseReportRequest(@NotBlank @Size(max=100) String mirrorSlug,@NotBlank @Size(max=4000) String reason){}
- public record PrivateDashboardResponse(boolean unlocked,List<String> answers){}
+ public record PrivateDashboardResponse(boolean unlocked,String mirrorSlug,List<String> answers){}
+ public record SecretCodeRequest(@NotBlank @Size(max=128) String secretCode){}
 }
