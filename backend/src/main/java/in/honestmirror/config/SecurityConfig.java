@@ -2,6 +2,7 @@ package in.honestmirror.config;
 import org.springframework.context.annotation.*;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.cors.*;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,6 +12,7 @@ public class SecurityConfig {
  @Bean SecurityFilterChain filter(HttpSecurity http) throws Exception {
   http.csrf(csrf->{csrf.ignoringRequestMatchers("/api/**","/webhooks/**");})
    .cors(c->c.configurationSource(cors()))
+   .addFilterBefore(new AdminAuthorizationFilter(),AuthorizationFilter.class)
    .authorizeHttpRequests(a->a.requestMatchers("/api/admin/**").authenticated().requestMatchers("/actuator/health","/api/**","/webhooks/**").permitAll().anyRequest().authenticated());
   return http.build();
  }

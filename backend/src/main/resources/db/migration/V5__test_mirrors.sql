@@ -1,0 +1,2 @@
+ALTER TABLE mirrors ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS idx_mirrors_is_test ON mirrors(is_test);
