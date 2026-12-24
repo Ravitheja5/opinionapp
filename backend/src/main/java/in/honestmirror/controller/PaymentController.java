@@ -13,6 +13,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import org.springframework.dao.EmptyResultDataAccessException;
 import java.util.*;
 @RestController
 public class PaymentController {
@@ -23,10 +24,15 @@ public class PaymentController {
  public PaymentController(JdbcTemplate jdbc,HonestMirrorService service){this(jdbc,service,new RestTemplate());}
  @Autowired public PaymentController(JdbcTemplate jdbc,HonestMirrorService service,RestTemplate restTemplate){this.jdbc=jdbc;this.service=service;this.restTemplate=restTemplate;}
  @PostMapping("/api/payments/orders")
- public ResponseEntity<?> order(@RequestParam String mirrorSlug){
+ public ResponseEntity<?> order(@RequestParam String mirrorSlug,@RequestHeader(value="Authorization",required=false) String authorization){
+  if(authorization==null||!authorization.startsWith("Bearer ")) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error","Invalid Secret Code. Please try again."));
+  String secretCode=authorization.substring(7).trim();
+  if(secretCode.isBlank()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error","Invalid Secret Code. Please try again."));
+  UUID mirror;
+  try{mirror=jdbc.queryForObject("select m.id from private_dashboard_access pda join mirrors m on m.id=pda.mirror_id where pda.token_hash=? and m.slug=?",UUID.class,sha256(secretCode),mirrorSlug);}
+  catch(EmptyResultDataAccessException e){return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error","Invalid Secret Code. Please try again."));}
   if(!service.campaign().acceptsPayments()) return ResponseEntity.status(409).body(Map.of("error","Payments closed"));
   if(keyId==null||keyId.isBlank()||secret==null||secret.isBlank()) return ResponseEntity.status(503).body(Map.of("error","Razorpay credentials are not configured"));
-  UUID mirror=jdbc.queryForObject("select id from mirrors where slug=?",UUID.class,mirrorSlug);
   var headers=new HttpHeaders();headers.setBasicAuth(keyId,secret);headers.setContentType(MediaType.APPLICATION_JSON);
   var body=Map.of("amount",9900,"currency","INR","receipt","mirror-"+mirror);
   var response=restTemplate.postForEntity("https://api.razorpay.com/v1/orders",new HttpEntity<>(body,headers),Map.class);

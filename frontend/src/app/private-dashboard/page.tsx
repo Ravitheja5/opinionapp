@@ -6,17 +6,18 @@ import { usePrivateAccess } from "../private-access-context";
 declare global {interface Window{Razorpay?:new(options:Record<string,unknown>)=>{open():void}}}
 
 export default function PrivateDashboardPage(){
- const {secretCode,dashboard,setDashboard}=usePrivateAccess();
+ const {secretCode,dashboard,setDashboard,setSecretCode}=usePrivateAccess();
  const [error,setError]=useState("");
  const [paymentBusy,setPaymentBusy]=useState(false);
  useEffect(()=>{
   if(dashboard)return;
   const value=window.location.hash.slice(1);
   if(!value)return;
+  setSecretCode(value);
   const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
   fetch(`${base}/api/private/dashboard`,{headers:{Authorization:`Bearer ${value}`}})
    .then(async r=>{if(!r.ok)throw new Error("This private link is not valid.");return r.json()}).then(setDashboard).catch(e=>setError(e instanceof Error?e.message:"Unable to open dashboard."));
- },[dashboard,setDashboard]);
+ },[dashboard,setDashboard,setSecretCode]);
  useEffect(()=>{
   const script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;document.body.appendChild(script);return()=>{script.remove()};
  },[]);
@@ -32,7 +33,7 @@ export default function PrivateDashboardPage(){
   setPaymentBusy(true);setError("");
   try{
    const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
-   const orderResponse=await fetch(`${base}/api/payments/orders`,{method:"POST",headers:{ "Content-Type":"application/x-www-form-urlencoded" },body:new URLSearchParams({mirrorSlug:dashboard.mirrorSlug})});
+   const orderResponse=await fetch(`${base}/api/payments/orders`,{method:"POST",headers:{ "Content-Type":"application/x-www-form-urlencoded","Authorization":`Bearer ${secretCode}` },body:new URLSearchParams({mirrorSlug:dashboard.mirrorSlug})});
    if(!orderResponse.ok){setError(orderResponse.status===503?"Payment is unavailable right now. Please try again later.":"Unable to start payment.");return;}
    const order=await orderResponse.json();
    if(!window.Razorpay){setError("Payment is unavailable right now. Please try again later.");return;}

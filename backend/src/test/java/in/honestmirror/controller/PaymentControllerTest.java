@@ -55,15 +55,24 @@ class PaymentControllerTest {
     PaymentController controller=new PaymentController(mock(JdbcTemplate.class),service);
     ReflectionTestUtils.setField(controller,"keyId","");
     ReflectionTestUtils.setField(controller,"secret","");
-    ResponseEntity<?> result=controller.order("test");
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    UUID mirror=UUID.randomUUID();
+    when(jdbc.queryForObject(eq("select m.id from private_dashboard_access pda join mirrors m on m.id=pda.mirror_id where pda.token_hash=? and m.slug=?"),eq(UUID.class),anyString(),eq("test"))).thenReturn(mirror);
+    controller=new PaymentController(jdbc,service);
+    ReflectionTestUtils.setField(controller,"keyId","");
+    ReflectionTestUtils.setField(controller,"secret","");
+    ResponseEntity<?> result=controller.order("test","Bearer secret");
     assertEquals(503,result.getStatusCode().value());
   }
 
   @Test void scheduledCampaignBlocksOrderWithoutExternalCall(){
     HonestMirrorService service=mock(HonestMirrorService.class);
     when(service.campaign()).thenReturn(new in.honestmirror.dto.Dtos.CampaignStatus("SCHEDULED",false,false,false));
-    PaymentController controller=new PaymentController(mock(JdbcTemplate.class),service);
-    ResponseEntity<?> result=controller.order("test");
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    UUID mirror=UUID.randomUUID();
+    when(jdbc.queryForObject(eq("select m.id from private_dashboard_access pda join mirrors m on m.id=pda.mirror_id where pda.token_hash=? and m.slug=?"),eq(UUID.class),anyString(),eq("test"))).thenReturn(mirror);
+    PaymentController controller=new PaymentController(jdbc,service);
+    ResponseEntity<?> result=controller.order("test","Bearer secret");
     assertEquals(409,result.getStatusCode().value());
   }
 
@@ -77,6 +86,14 @@ class PaymentControllerTest {
     assertEquals(200,controller.webhook("payment.captured",signature,body).getStatusCode().value());
     assertEquals(200,controller.webhook("payment.captured",signature,body).getStatusCode().value());
     verify(jdbc,times(2)).update(eq("insert into payment_webhook_events(id,provider_event_id,event_type,payload,processed) values (?,?,?,?,true) on conflict(provider_event_id) do update set processed=true"),any(),anyString(),eq("payment.captured"),anyString());
+  }
+
+  @Test void rejectsInvalidSecretForOrder(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    when(jdbc.queryForObject(eq("select m.id from private_dashboard_access pda join mirrors m on m.id=pda.mirror_id where pda.token_hash=? and m.slug=?"),eq(UUID.class),anyString(),eq("test"))).thenThrow(new org.springframework.dao.EmptyResultDataAccessException(1));
+    PaymentController controller=new PaymentController(jdbc,mock(HonestMirrorService.class));
+    ResponseEntity<?> result=controller.order("test","Bearer wrong");
+    assertEquals(401,result.getStatusCode().value());
   }
 
   private static String hmac(String data,String key){

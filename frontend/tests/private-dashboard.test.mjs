@@ -33,3 +33,10 @@ test("creation success requires saved Secret Code and offers public sharing", as
   assert.match(source,/WhatsApp Share/);
   assert.match(source,/IMPORTANT:/);
 });
+
+test("payment order uses retained Secret Code bearer authorization", async () => {
+  const source=await readFile(new URL("../src/app/private-dashboard/page.tsx",import.meta.url),"utf8");
+  assert.match(source,/\/api\/payments\/orders/);
+  assert.match(source,/Authorization.*Bearer \$\{secretCode\}/);
+  assert.match(source,/mirrorSlug:dashboard\.mirrorSlug/);
+});
