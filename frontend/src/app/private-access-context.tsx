@@ -2,7 +2,7 @@
 
 import { createContext,useContext,useState } from "react";
 
-export type PrivateDashboardData={unlocked:boolean;mirrorSlug:string;responseCount:number;answers:string[]};
+export type PrivateDashboardData={unlocked:boolean;mirrorSlug:string;responseCount:number;answers:string[];testMirror:boolean};
 type Context={secretCode:string;dashboard:PrivateDashboardData|null;setSecretCode:(value:string)=>void;setDashboard:(value:PrivateDashboardData|null)=>void};
 const PrivateAccessContext=createContext<Context|null>(null);
 

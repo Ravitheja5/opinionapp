@@ -90,6 +90,32 @@ class HonestMirrorServiceTest {
     assertThrows(SecurityException.class,()->service.privateDashboard("unknown"));
   }
 
+  @Test void testMirrorPrivateDashboardIsUnlockedWithoutPayment(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    UUID mirror=UUID.randomUUID();
+    when(jdbc.queryForObject(eq("select mirror_id from private_dashboard_access where token_hash=?"),eq(UUID.class),eq(sha256("test-token")))).thenReturn(mirror);
+    when(jdbc.queryForObject(eq("select is_test from mirrors where id=?"),eq(Boolean.class),eq(mirror))).thenReturn(true);
+    when(jdbc.queryForObject(eq("select count(*) from unlocks where mirror_id=?"),eq(Integer.class),eq(mirror))).thenReturn(0);
+    when(jdbc.query(eq("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?"),any(org.springframework.jdbc.core.RowMapper.class),eq(mirror),eq(100))).thenReturn(java.util.List.of("Test answer"));
+    when(jdbc.queryForObject(eq("select slug from mirrors where id=?"),eq(String.class),eq(mirror))).thenReturn("test-mirror");
+    when(jdbc.queryForObject(eq("select count(*) from responses where mirror_id=?"),eq(Long.class),eq(mirror))).thenReturn(1L);
+    var result=serviceAt("2026-12-24T00:00:00Z",jdbc).privateDashboard("test-token");
+    assertTrue(result.unlocked());
+  }
+
+  @Test void productionMirrorPrivateDashboardRemainsLockedWithoutPayment(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);
+    UUID mirror=UUID.randomUUID();
+    when(jdbc.queryForObject(eq("select mirror_id from private_dashboard_access where token_hash=?"),eq(UUID.class),eq(sha256("production-token")))).thenReturn(mirror);
+    when(jdbc.queryForObject(eq("select is_test from mirrors where id=?"),eq(Boolean.class),eq(mirror))).thenReturn(false);
+    when(jdbc.queryForObject(eq("select count(*) from unlocks where mirror_id=?"),eq(Integer.class),eq(mirror))).thenReturn(0);
+    when(jdbc.query(eq("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?"),any(org.springframework.jdbc.core.RowMapper.class),eq(mirror),eq(1))).thenReturn(java.util.List.of("Free answer"));
+    when(jdbc.queryForObject(eq("select slug from mirrors where id=?"),eq(String.class),eq(mirror))).thenReturn("production-mirror");
+    when(jdbc.queryForObject(eq("select count(*) from responses where mirror_id=?"),eq(Long.class),eq(mirror))).thenReturn(3L);
+    var result=serviceAt("2026-12-24T00:00:00Z",jdbc).privateDashboard("production-token");
+    assertFalse(result.unlocked());
+  }
+
   private static String sha256(String value){
     try{var digest=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));var out=new StringBuilder();for(byte b:digest)out.append(String.format("%02x",b));return out.toString();}catch(Exception e){throw new RuntimeException(e);}
   }

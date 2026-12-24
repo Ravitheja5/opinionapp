@@ -95,12 +95,13 @@ public class HonestMirrorService {
   UUID mirror;
   try{mirror=jdbc.queryForObject("select mirror_id from private_dashboard_access where token_hash=?",UUID.class,sha256(token));}
   catch(org.springframework.dao.EmptyResultDataAccessException e){throw new SecurityException("Invalid private link");}
-  Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
-  boolean unlocked=unlockedCount!=null&&unlockedCount>0;
+   Boolean isTest=jdbc.queryForObject("select is_test from mirrors where id=?",Boolean.class,mirror);
+   Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
+   boolean unlocked=(isTest!=null&&isTest)||unlockedCount!=null&&unlockedCount>0;
    List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?",(rs,n)->rs.getString("answer_text"),mirror,unlocked?100:1);
   String slug=jdbc.queryForObject("select slug from mirrors where id=?",String.class,mirror);
    long responseCount=jdbc.queryForObject("select count(*) from responses where mirror_id=?",Long.class,mirror);
-   return new PrivateDashboardResponse(unlocked,slug,responseCount,answers);
+   return new PrivateDashboardResponse(unlocked,slug,responseCount,answers,isTest!=null&&isTest);
  }
 
  @Transactional public void report(AbuseReportRequest r){
