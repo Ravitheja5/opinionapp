@@ -18,6 +18,11 @@ public class ApiController {
   if(claimToken==null||claimToken.isBlank()) throw new SecurityException("Claim token required");
   return service.dashboard(slug,claimToken);
  }
+ @GetMapping("/private/dashboard")
+ public PrivateDashboardResponse privateDashboard(@RequestHeader(value="Authorization",required=false) String authorization){
+  if(authorization==null||!authorization.startsWith("Bearer ")) throw new SecurityException("Private link required");
+  return service.privateDashboard(authorization.substring(7).trim());
+ }
  @PostMapping("/reports") public ResponseEntity<Void> report(@Valid @RequestBody AbuseReportRequest r){service.report(r);return ResponseEntity.accepted().build();}
  @ExceptionHandler(IllegalArgumentException.class) public ResponseEntity<Map<String,String>> bad(IllegalArgumentException e){return ResponseEntity.badRequest().body(Map.of("error",e.getMessage()));}
  @ExceptionHandler(IllegalStateException.class) public ResponseEntity<Map<String,String>> closed(IllegalStateException e){return ResponseEntity.status(409).body(Map.of("error",e.getMessage()));}

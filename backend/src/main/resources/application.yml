@@ -22,3 +22,4 @@ campaign:
   payments-enabled: ${CAMPAIGN_PAYMENTS_ENABLED:false}
 server:
   port: ${PORT:8080}
+public-app-url: ${PUBLIC_APP_URL:http://localhost:3000}

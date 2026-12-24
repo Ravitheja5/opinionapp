@@ -12,12 +12,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.*;
 @RestController
 public class PaymentController {
  private final JdbcTemplate jdbc; private final HonestMirrorService service; private final RestTemplate restTemplate;
  @Value("${razorpay.key-id}") String keyId; @Value("${razorpay.key-secret}") String secret;
  @Value("${razorpay.webhook-secret:}") String webhookSecret;
+ @Value("${public-app-url:http://localhost:3000}") String publicAppUrl;
  public PaymentController(JdbcTemplate jdbc,HonestMirrorService service){this(jdbc,service,new RestTemplate());}
  @Autowired public PaymentController(JdbcTemplate jdbc,HonestMirrorService service,RestTemplate restTemplate){this.jdbc=jdbc;this.service=service;this.restTemplate=restTemplate;}
  @PostMapping("/api/payments/orders")
@@ -40,7 +42,15 @@ public class PaymentController {
   jdbc.update("update payments set razorpay_payment_id=?,state='PAID' where id=?",r.razorpayPaymentId(),payment);
   UUID mirror=jdbc.queryForObject("select mirror_id from payments where id=?",UUID.class,payment);
   jdbc.update("insert into unlocks(id,mirror_id,payment_id) values (?,?,?) on conflict(mirror_id) do update set payment_id=excluded.payment_id",UUID.randomUUID(),mirror,payment);
-  return ResponseEntity.ok(Map.of("unlocked",true));
+  Integer accessCount=jdbc.queryForObject("select count(*) from private_dashboard_access where mirror_id=?",Integer.class,mirror);
+  if(accessCount!=null&&accessCount>0) return ResponseEntity.status(409).body(Map.of("error","Payment already verified"));
+  byte[] tokenBytes=new byte[32];
+  new SecureRandom().nextBytes(tokenBytes);
+  String token=Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+  jdbc.update("insert into private_dashboard_access(id,mirror_id,token_hash) values (?,?,?)",UUID.randomUUID(),mirror,sha256(token));
+  String configuredBase=publicAppUrl==null||publicAppUrl.isBlank()?"http://localhost:3000":publicAppUrl;
+  String base=configuredBase.endsWith("/")?configuredBase.substring(0,configuredBase.length()-1):configuredBase;
+  return ResponseEntity.ok(Map.of("unlocked",true,"privateDashboardUrl",base+"/private-dashboard#"+token));
  }
  @PostMapping("/webhooks/razorpay")
  public ResponseEntity<Void> webhook(@RequestHeader("X-Razorpay-Event") String event,@RequestHeader("X-Razorpay-Signature") String signature,@RequestBody byte[] body){
@@ -49,4 +59,5 @@ public class PaymentController {
   return ResponseEntity.ok().build();
  }
  private String hmac(String data,String key){try{Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));var b=mac.doFinal(data.getBytes(StandardCharsets.UTF_8));var s=new StringBuilder();for(byte x:b)s.append(String.format("%02x",x));return s.toString();}catch(Exception e){throw new IllegalStateException(e);}}
+ private String sha256(String value){try{var digest=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));var out=new StringBuilder();for(byte b:digest)out.append(String.format("%02x",b));return out.toString();}catch(Exception e){throw new IllegalStateException(e);}}
 }

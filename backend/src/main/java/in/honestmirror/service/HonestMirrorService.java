@@ -89,6 +89,17 @@ public class HonestMirrorService {
   return new DashboardResponse(total,unlocked?total: (total>1?1:total),free);
  }
 
+ public PrivateDashboardResponse privateDashboard(String token){
+  if(token==null||token.isBlank()) throw new SecurityException("Private link required");
+  UUID mirror;
+  try{mirror=jdbc.queryForObject("select mirror_id from private_dashboard_access where token_hash=?",UUID.class,sha256(token));}
+  catch(org.springframework.dao.EmptyResultDataAccessException e){throw new SecurityException("Invalid private link");}
+  Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
+  boolean unlocked=unlockedCount!=null&&unlockedCount>0;
+  List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at",(rs,n)->rs.getString("answer_text"),mirror);
+  return new PrivateDashboardResponse(unlocked,answers);
+ }
+
  @Transactional public void report(AbuseReportRequest r){
   UUID mirror=null;
   try{mirror=jdbc.queryForObject("select id from mirrors where slug=?",UUID.class,r.mirrorSlug());}catch(org.springframework.dao.EmptyResultDataAccessException ignored){}
