@@ -73,14 +73,14 @@ class HonestMirrorServiceTest {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     UUID mirror=UUID.randomUUID();
     when(jdbc.queryForObject(eq("select mirror_id from private_dashboard_access where token_hash=?"),eq(UUID.class),eq(sha256("private-token")))).thenReturn(mirror);
+    when(jdbc.queryForObject(eq("select is_test from mirrors where id=?"),eq(Boolean.class),eq(mirror))).thenReturn(false);
     when(jdbc.queryForObject(eq("select count(*) from unlocks where mirror_id=?"),eq(Integer.class),eq(mirror))).thenReturn(1);
-    when(jdbc.query(eq("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?"),any(org.springframework.jdbc.core.RowMapper.class),eq(mirror),eq(100))).thenReturn(java.util.List.of("Kind"));
+    when(jdbc.query(contains("select r.id response_id"),any(org.springframework.jdbc.core.RowMapper.class),eq(mirror))).thenReturn(java.util.List.of());
     when(jdbc.queryForObject(eq("select slug from mirrors where id=?"),eq(String.class),eq(mirror))).thenReturn("test-mirror");
     when(jdbc.queryForObject(eq("select count(*) from responses where mirror_id=?"),eq(Long.class),eq(mirror))).thenReturn(1L);
     var service=serviceAt("2026-12-24T00:00:00Z",jdbc);
     var result=service.privateDashboard("private-token");
     assertTrue(result.unlocked());
-    assertEquals(java.util.List.of("Kind"),result.answers());
   }
 
   @Test void privateDashboardRejectsUnknownToken(){

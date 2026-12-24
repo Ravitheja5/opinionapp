@@ -16,6 +16,8 @@ export default function FeedbackPage(){
  const [name,setName]=useState("");
  const [sent,setSent]=useState(false);
  const [busy,setBusy]=useState(false);
+ const [loadError,setLoadError]=useState("");
+ const [submitError,setSubmitError]=useState("");
 
  useEffect(()=>{
   if(previewEnabled){queueMicrotask(()=>setQuestions([
@@ -24,7 +26,7 @@ export default function FeedbackPage(){
    {code:"funny-predictable",prompt:"What is my most predictable behaviour?",sortOrder:2}
   ]));return;}
   const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
-  fetch(`${base}/api/mirrors/${slug}`).then(async r=>{if(!r.ok)throw new Error();return r.json()}).then(d=>setQuestions(d.questions||[])).catch(()=>setQuestions([]));
+  fetch(`${base}/api/mirrors/${slug}`).then(async r=>{if(!r.ok)throw new Error();return r.json()}).then(d=>setQuestions(d.questions||[])).catch(()=>setLoadError("We couldn't load these questions. Please refresh and try again."));
  },[slug]);
 
  async function submit(event:FormEvent){
@@ -36,11 +38,11 @@ export default function FeedbackPage(){
    const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
    const r=await fetch(`${base}/api/mirrors/${slug}/responses`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({respondentName:named?name||null:null,answers:answerList})});
    if(!r.ok)throw new Error();setSent(true);
-  }catch{}finally{setBusy(false);}
+  }catch{setSubmitError("We couldn't submit your answers. Please try again.");}finally{setBusy(false);}
  }
 
  if(sent)return <main><div className="container card result"><h1 className="title">Thank you</h1><p>{previewEnabled?"Preview only — no answer was submitted.":"Your answers were submitted."}</p><a className="button" href="/create">Create your own page</a></div></main>;
- if(!previewEnabled&&questions.length===0)return <main><div className="container"><div className="card">Loading questions…</div></div></main>;
+ if(!previewEnabled&&questions.length===0)return <main><div className="container"><div className="card" role="status">{loadError||"Loading questions…"}</div></div></main>;
  const current=questions[index];
  const finalStep=index===questions.length;
  const progress=finalStep?100:Math.round(((index+1)/(questions.length+1))*100);
@@ -61,6 +63,7 @@ export default function FeedbackPage(){
     {named&&<label className="name-field">Name or nickname<input value={name} maxLength={60} onChange={e=>setName(e.target.value)} /></label>}
     <p className="privacy-note">Anonymous means you do not add your name. Technical details may still be kept to prevent duplicate answers and abuse; this does not promise absolute anonymity.</p>
     <div className="feedback-actions"><button type="button" className="button secondary" onClick={()=>setIndex(i=>Math.max(0,i-1))}>Back</button><button className="button" disabled={busy}>{busy?"Sending…":"Send answers"}</button></div>
+    {submitError&&<p className="notice" role="alert">{submitError}</p>}
    </>}
   </form>
  </div></main>;

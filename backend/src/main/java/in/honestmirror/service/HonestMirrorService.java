@@ -84,10 +84,13 @@ public class HonestMirrorService {
   String stored=jdbc.queryForObject("select claim_token_hash from mirrors where id=?",String.class,mirror);
   if(claimToken==null||!sha256(claimToken).equals(stored)) throw new SecurityException("Invalid claim token");
   long total=jdbc.queryForObject("select count(*) from responses where mirror_id=?",Long.class,mirror);
+  Boolean isTest=jdbc.queryForObject("select is_test from mirrors where id=?",Boolean.class,mirror);
   Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
-  boolean unlocked=unlockedCount!=null&&unlockedCount>0;
-  List<String> free=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?",(rs,n)->rs.getString("answer_text"),mirror,unlocked?100:1);
-  return new DashboardResponse(total,unlocked?total: (total>1?1:total),free);
+  boolean unlocked=(isTest!=null&&isTest)||unlockedCount!=null&&unlockedCount>0;
+  List<ResponseView> cards=responseCards(mirror);
+  List<ResponseView> visible=unlocked?cards:cards.stream().limit(1).toList();
+  List<String> free=visible.stream().flatMap(card->card.answers().stream()).map(QuestionAnswerView::answer).toList();
+  return new DashboardResponse(total,unlocked?total: (total>1?1:total),free,visible);
  }
 
  public PrivateDashboardResponse privateDashboard(String token){
@@ -98,11 +101,23 @@ public class HonestMirrorService {
    Boolean isTest=jdbc.queryForObject("select is_test from mirrors where id=?",Boolean.class,mirror);
    Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
    boolean unlocked=(isTest!=null&&isTest)||unlockedCount!=null&&unlockedCount>0;
-   List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?",(rs,n)->rs.getString("answer_text"),mirror,unlocked?100:1);
+   List<ResponseView> cards=responseCards(mirror);
+   List<ResponseView> visible=unlocked?cards:cards.stream().limit(1).toList();
+   List<String> answers=visible.stream().flatMap(card->card.answers().stream()).map(QuestionAnswerView::answer).toList();
   String slug=jdbc.queryForObject("select slug from mirrors where id=?",String.class,mirror);
    long responseCount=jdbc.queryForObject("select count(*) from responses where mirror_id=?",Long.class,mirror);
-   return new PrivateDashboardResponse(unlocked,slug,responseCount,answers,isTest!=null&&isTest);
+   return new PrivateDashboardResponse(unlocked,slug,responseCount,answers,isTest!=null&&isTest,visible);
  }
+
+ private List<ResponseView> responseCards(UUID mirror){
+  String sql="select r.id response_id,ra.question_id,q.prompt,ra.answer_text,mq.sort_order from responses r join response_answers ra on ra.response_id=r.id join questions q on q.id=ra.question_id join mirror_questions mq on mq.mirror_id=r.mirror_id and mq.question_id=ra.question_id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at asc,mq.sort_order asc";
+  List<ResponseRow> rows=jdbc.query(sql,(rs,n)->new ResponseRow(UUID.fromString(rs.getString("response_id")),UUID.fromString(rs.getString("question_id")),rs.getString("prompt"),rs.getString("answer_text")),mirror);
+  java.util.LinkedHashMap<UUID,List<QuestionAnswerView>> grouped=new java.util.LinkedHashMap<>();
+  for(ResponseRow row:rows) grouped.computeIfAbsent(row.responseId(),k->new java.util.ArrayList<>()).add(new QuestionAnswerView(row.questionId(),row.question(),row.answer()));
+  return grouped.entrySet().stream().map(entry->new ResponseView(entry.getKey(),List.copyOf(entry.getValue()))).toList();
+ }
+
+ private record ResponseRow(UUID responseId,UUID questionId,String question,String answer){}
 
  @Transactional public void report(AbuseReportRequest r){
   UUID mirror=null;

@@ -95,8 +95,8 @@ export default function CreatePage(){
    <h2>Your Secret Code</h2><code className="secret-code">{created.claim}</code><br/><button type="button" className="button" onClick={()=>navigator.clipboard.writeText(created.claim)}>Copy Secret Code</button>
    <p className="secret-warning"><b>IMPORTANT:</b> Save your Secret Code now. You need it to access your Mirror dashboard. If you lose it, you cannot recover it because we do not have email or password login.</p><p>Never share this code with friends.</p>
    <label className="save-code-check"><input type="checkbox" checked={savedCode} onChange={e=>setSavedCode(e.target.checked)} /> I have copied and safely saved my Secret Code.</label>
-   <h2>Public feedback link</h2><a href={`/m/${created.slug}`}>{publicUrl}</a><div style={{marginTop:12}}><button type="button" className="button" onClick={()=>navigator.clipboard.writeText(publicUrl)}>Copy Link</button><a className="button" style={{marginLeft:12}} href={whatsapp} target="_blank" rel="noreferrer">WhatsApp Share</a></div>
-   <div style={{marginTop:24}}><button type="button" className="button" disabled={!savedCode} onClick={()=>{setCreated(null);setSavedCode(false);router.push("/")}}>Continue</button></div>
+   <h2>Public feedback link</h2><a href={`/m/${created.slug}`}>{publicUrl}</a><div className="action-row" style={{marginTop:12}}><button type="button" className="button" onClick={()=>navigator.clipboard.writeText(publicUrl)}>Copy Link</button><a className="button" href={whatsapp} target="_blank" rel="noreferrer">WhatsApp Share</a></div>
+   <div className="action-row" style={{marginTop:24}}><button type="button" className="button" disabled={!savedCode} onClick={()=>{setCreated(null);setSavedCode(false);router.push("/")}}>Continue</button></div>
   </div></div></main>;
  }
 
