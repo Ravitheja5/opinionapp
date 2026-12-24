@@ -1,26 +1,58 @@
 "use client";
 
 import { useEffect,useState } from "react";
+import { usePrivateAccess } from "../private-access-context";
 
-type PrivateDashboard={unlocked:boolean;mirrorSlug:string;answers:string[]};
+declare global {interface Window{Razorpay?:new(options:Record<string,unknown>)=>{open():void}}}
 
 export default function PrivateDashboardPage(){
- const [data,setData]=useState<PrivateDashboard|null>(null);
+ const {secretCode,dashboard,setDashboard}=usePrivateAccess();
  const [error,setError]=useState("");
+ const [paymentBusy,setPaymentBusy]=useState(false);
  useEffect(()=>{
-  const value=window.location.hash.startsWith("#")?window.location.hash.slice(1):"";
-  if(!value){
-   const stored=sessionStorage.getItem("honest-mirror-private-dashboard");
-   if(stored){try{queueMicrotask(()=>setData(JSON.parse(stored) as PrivateDashboard));}catch{}}
-   else queueMicrotask(()=>setError("This private link is missing its access code."));
-   return;
-  }
+  if(dashboard)return;
+  const value=window.location.hash.slice(1);
+  if(!value)return;
   const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
   fetch(`${base}/api/private/dashboard`,{headers:{Authorization:`Bearer ${value}`}})
-   .then(async r=>{if(!r.ok)throw new Error(r.status===401||r.status===403?"This private link is not valid.":"Unable to open this private link.");return r.json() as Promise<PrivateDashboard>})
-   .then(setData).catch(e=>setError(e instanceof Error?e.message:"Unable to open this private link."));
+   .then(async r=>{if(!r.ok)throw new Error("This private link is not valid.");return r.json()}).then(setDashboard).catch(e=>setError(e instanceof Error?e.message:"Unable to open dashboard."));
+ },[dashboard,setDashboard]);
+ useEffect(()=>{
+  const script=document.createElement("script");script.src="https://checkout.razorpay.com/v1/checkout.js";script.async=true;document.body.appendChild(script);return()=>{script.remove()};
  },[]);
- const publicUrl=typeof window==="undefined"?"":`${window.location.origin}/m/${data?.mirrorSlug||""}`;
+
+ async function refreshDashboard(){
+  if(!secretCode)return;
+  const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
+  const r=await fetch(`${base}/api/private/dashboard/access`,{method:"POST",headers:{ "Content-Type":"application/json" },body:JSON.stringify({secretCode})});
+  if(r.ok)setDashboard(await r.json());
+ }
+ async function unlock(){
+  if(!secretCode||!dashboard)return;
+  setPaymentBusy(true);setError("");
+  try{
+   const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
+   const orderResponse=await fetch(`${base}/api/payments/orders`,{method:"POST",headers:{ "Content-Type":"application/x-www-form-urlencoded" },body:new URLSearchParams({mirrorSlug:dashboard.mirrorSlug})});
+   if(!orderResponse.ok){setError(orderResponse.status===503?"Payment is unavailable right now. Please try again later.":"Unable to start payment.");return;}
+   const order=await orderResponse.json();
+   if(!window.Razorpay){setError("Payment is unavailable right now. Please try again later.");return;}
+   const razorpay=new window.Razorpay({
+    key:process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,amount:order.amount,currency:order.currency,order_id:order.id,name:"Honest Mirror",
+    handler:async(payment:{razorpay_order_id:string;razorpay_payment_id:string;razorpay_signature:string})=>{
+     const verify=await fetch(`${base}/api/payments/verify`,{method:"POST",headers:{ "Content-Type":"application/json" },body:JSON.stringify({razorpayOrderId:payment.razorpay_order_id,razorpayPaymentId:payment.razorpay_payment_id,razorpaySignature:payment.razorpay_signature})});
+     if(!verify.ok){setError("Payment could not be verified.");return;}
+     await refreshDashboard();
+    }
+   });razorpay.open();
+  }catch{setError("Payment is unavailable right now. Please try again later.");}finally{setPaymentBusy(false);}
+ }
+ if(!dashboard)return <main><div className="container"><h1 className="title">My private dashboard</h1>{error&&<div className="notice">{error}</div>}<p>Enter your Secret Code on the homepage to open this dashboard.</p></div></main>;
+ const publicUrl=`${typeof window==="undefined"?"":window.location.origin}/m/${dashboard.mirrorSlug}`;
  const whatsapp=`https://wa.me/?text=${encodeURIComponent(`Answer my Honest Mirror questions: ${publicUrl}`)}`;
- return <main><div className="container"><h1 className="title">My private dashboard</h1>{error&&<div className="notice">{error}</div>}{data&&!data.unlocked&&<div className="notice">Payment is not unlocked for this private link.</div>} {data&&data.unlocked&&<><div className="card"><h2>Your public link</h2><p>{publicUrl}</p><button className="button" onClick={()=>navigator.clipboard.writeText(publicUrl)}>Copy Link</button><a className="button" style={{marginLeft:12}} href={whatsapp} target="_blank" rel="noreferrer">WhatsApp Share</a></div><div className="card" style={{marginTop:16}}><h2>All friends&apos; answers</h2>{data.answers.length?data.answers.map((answer,index)=><p key={index}>“{answer}”</p>):<p>No answers yet.</p>}</div><div className="card" style={{marginTop:16}}><h2>Your year in review</h2><p>{data.answers.length} submitted answers</p></div></>}</div></main>;
+ return <main><div className="container"><h1 className="title">My private dashboard</h1>{error&&<div className="notice">{error}</div>}
+  <div className="card"><h2>Your public sharing link</h2><p>{publicUrl}</p><button className="button" onClick={()=>navigator.clipboard.writeText(publicUrl)}>Copy Link</button><a className="button" style={{marginLeft:12}} href={whatsapp} target="_blank" rel="noreferrer">WhatsApp Share</a></div>
+  <div className="grid" style={{marginTop:16}}><div className="card"><div className="stat">{dashboard.responseCount}</div><h2>Friends&apos; answers</h2></div><div className="card"><h2>Unlock Your Full Mirror – ₹99</h2><p>Payment unlocks all friends&apos; answers and the complete 2026 report.</p>{dashboard.unlocked?<p>Unlocked</p>:<button className="button" onClick={unlock} disabled={paymentBusy}>{paymentBusy?"Checking payment…":"Unlock Full Mirror – ₹99"}</button>}</div></div>
+  <div className="card" style={{marginTop:16}}><h2>{dashboard.unlocked?"All friends' answers":"One free complete answer"}</h2>{dashboard.unlocked?(dashboard.answers.length?dashboard.answers.map((a,i)=><p key={i}>“{a}”</p>):<p>No answers yet.</p>):<p>{dashboard.answers[0]?"“"+dashboard.answers[0]+"”":"Friends' answers will appear here."}</p>}{!dashboard.unlocked&&<p>Remaining answers are locked.</p>}</div>
+  {dashboard.unlocked&&<div className="card" style={{marginTop:16}}><h2>2026 report</h2><p>{dashboard.responseCount} submitted answers</p></div>}
+ </div></main>;
 }

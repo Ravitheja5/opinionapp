@@ -57,7 +57,8 @@ public class HonestMirrorService {
    }
    UUID optional=jdbc.queryForObject("select id from questions where code=?",UUID.class,"optional-anything");
    jdbc.update("insert into mirror_questions(mirror_id,question_id,sort_order) values (?,?,?)",mirror,optional,index);
-  return new MirrorCreated(mirror,slug,claim);
+  jdbc.update("insert into private_dashboard_access(id,mirror_id,token_hash) values (?,?,?)",UUID.randomUUID(),mirror,sha256(claim));
+  return new MirrorCreated(mirror,slug,claim,claim);
  }
  public Map<String,Object> getMirror(String slug){
    Map<String,Object> mirror=jdbc.queryForMap("select id,slug,display_name,status from mirrors where slug=?",slug);
@@ -96,10 +97,10 @@ public class HonestMirrorService {
   catch(org.springframework.dao.EmptyResultDataAccessException e){throw new SecurityException("Invalid private link");}
   Integer unlockedCount=jdbc.queryForObject("select count(*) from unlocks where mirror_id=?",Integer.class,mirror);
   boolean unlocked=unlockedCount!=null&&unlockedCount>0;
-  List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at",(rs,n)->rs.getString("answer_text"),mirror);
+   List<String> answers=jdbc.query("select ra.answer_text from responses r join response_answers ra on ra.response_id=r.id where r.mirror_id=? and ra.answer_text is not null order by r.submitted_at limit ?",(rs,n)->rs.getString("answer_text"),mirror,unlocked?100:1);
   String slug=jdbc.queryForObject("select slug from mirrors where id=?",String.class,mirror);
-  if(!unlocked) throw new SecurityException("Payment not verified");
-  return new PrivateDashboardResponse(true,slug,answers);
+   long responseCount=jdbc.queryForObject("select count(*) from responses where mirror_id=?",Long.class,mirror);
+   return new PrivateDashboardResponse(unlocked,slug,responseCount,answers);
  }
 
  @Transactional public void report(AbuseReportRequest r){

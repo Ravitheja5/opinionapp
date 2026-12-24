@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { PreviewBanner } from "./preview-mode";
+import PrivateAccessProviderWrapper from "./private-access-provider";
 
 export const metadata: Metadata = {
   title: "Honest Mirror",
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body><PreviewBanner />{children}</body>
+      <body><PrivateAccessProviderWrapper><PreviewBanner />{children}</PrivateAccessProviderWrapper></body>
     </html>
   );
 }

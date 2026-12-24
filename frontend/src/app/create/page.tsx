@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type Campaign={state:string;acceptsMirrors:boolean};
 type Question={code:string;text:string};
@@ -46,6 +47,7 @@ const suggested=["real-best","real-habit","real-respect","deep-memory","deep-dif
 const previewEnabled=process.env.NODE_ENV==="development"&&process.env.NEXT_PUBLIC_HONEST_MIRROR_PREVIEW_MODE==="1";
 
 export default function CreatePage(){
+ const router=useRouter();
  const [name,setName]=useState("");
  const [active,setActive]=useState<Category["id"]>("real");
  const [selected,setSelected]=useState<string[]>(suggested);
@@ -54,6 +56,7 @@ export default function CreatePage(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [created,setCreated]=useState<{slug:string;claim:string}|null>(null);
+ const [savedCode,setSavedCode]=useState(false);
 
  useEffect(()=>{
   const base=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8080";
@@ -85,7 +88,17 @@ export default function CreatePage(){
   }catch{setError("We couldn't create your page. Please try again.");}finally{setBusy(false);}
  }
 
- if(created)return <main><nav className="nav"><a className="brand" href="/">HONEST MIRROR</a></nav><div className="container"><div className="card result"><h1 className="title">Your page is ready</h1><p>Share this link with friends:</p><a href={`/m/${created.slug}`}>{`/m/${created.slug}`}</a>{previewEnabled&&<p><small>Sample-only page. This token does not grant real access.</small></p>}<p><b>Private access code:</b> <code>{created.claim}</code></p><div style={{marginTop:24}}><a className="button" href={`/dashboard/${created.slug}`}>Go to my page</a></div></div></div></main>;
+ if(created){
+  const publicUrl=`${typeof window==="undefined"?"":window.location.origin}/m/${created.slug}`;
+  const whatsapp=`https://wa.me/?text=${encodeURIComponent(`Answer my Honest Mirror questions: ${publicUrl}`)}`;
+  return <main><nav className="nav"><a className="brand" href="/">HONEST MIRROR</a></nav><div className="container"><div className="card result"><h1 className="title">Your page is ready</h1>{previewEnabled&&<p><small>Development preview — sample code only.</small></p>}
+   <h2>Your Secret Code</h2><code className="secret-code">{created.claim}</code><br/><button type="button" className="button" onClick={()=>navigator.clipboard.writeText(created.claim)}>Copy Secret Code</button>
+   <p className="secret-warning"><b>IMPORTANT:</b> Save your Secret Code now. You need it to access your Mirror dashboard. If you lose it, you cannot recover it because we do not have email or password login.</p><p>Never share this code with friends.</p>
+   <label className="save-code-check"><input type="checkbox" checked={savedCode} onChange={e=>setSavedCode(e.target.checked)} /> I have copied and safely saved my Secret Code.</label>
+   <h2>Public feedback link</h2><a href={`/m/${created.slug}`}>{publicUrl}</a><div style={{marginTop:12}}><button type="button" className="button" onClick={()=>navigator.clipboard.writeText(publicUrl)}>Copy Link</button><a className="button" style={{marginLeft:12}} href={whatsapp} target="_blank" rel="noreferrer">WhatsApp Share</a></div>
+   <div style={{marginTop:24}}><button type="button" className="button" disabled={!savedCode} onClick={()=>{setCreated(null);setSavedCode(false);router.push("/")}}>Continue</button></div>
+  </div></div></main>;
+ }
 
  return <main><nav className="nav"><a className="brand" href="/">HONEST MIRROR</a></nav><div className="container create-container">
   <h1 className="title">Create your page</h1><p className="subtitle">Pick the questions friends will answer about you.</p>

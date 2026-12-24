@@ -24,3 +24,12 @@ test("homepage Secret Code submit uses POST body and generic error", async () =>
   assert.match(source,/Invalid Secret Code\. Please try again\./);
   assert.doesNotMatch(source,/secretCode.*[?&]/);
 });
+
+test("creation success requires saved Secret Code and offers public sharing", async () => {
+  const source=await readFile(new URL("../src/app/create/page.tsx",import.meta.url),"utf8");
+  assert.match(source,/Copy Secret Code/);
+  assert.match(source,/I have copied and safely saved my Secret Code\./);
+  assert.match(source,/disabled=\{!savedCode\}/);
+  assert.match(source,/WhatsApp Share/);
+  assert.match(source,/IMPORTANT:/);
+});

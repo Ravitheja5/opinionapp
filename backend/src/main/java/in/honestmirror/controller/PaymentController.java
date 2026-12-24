@@ -43,7 +43,7 @@ public class PaymentController {
   UUID mirror=jdbc.queryForObject("select mirror_id from payments where id=?",UUID.class,payment);
   jdbc.update("insert into unlocks(id,mirror_id,payment_id) values (?,?,?) on conflict(mirror_id) do update set payment_id=excluded.payment_id",UUID.randomUUID(),mirror,payment);
   Integer accessCount=jdbc.queryForObject("select count(*) from private_dashboard_access where mirror_id=?",Integer.class,mirror);
-  if(accessCount!=null&&accessCount>0) return ResponseEntity.status(409).body(Map.of("error","Payment already verified"));
+  if(accessCount!=null&&accessCount>0) return ResponseEntity.ok(Map.of("unlocked",true,"privateDashboardEstablished",true));
   byte[] tokenBytes=new byte[32];
   new SecureRandom().nextBytes(tokenBytes);
   String token=Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);

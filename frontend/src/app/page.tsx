@@ -2,9 +2,11 @@
 
 import { FormEvent,useState } from "react";
 import { useRouter } from "next/navigation";
+import { usePrivateAccess } from "./private-access-context";
 
 export default function Home() {
   const router=useRouter();
+  const {setSecretCode:setActiveSecretCode,setDashboard}=usePrivateAccess();
   const [secretCode,setSecretCode]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -18,7 +20,9 @@ export default function Home() {
       const response=await fetch(`${base}/api/private/dashboard/access`,{method:"POST",headers:{ "Content-Type":"application/json" },body:JSON.stringify({secretCode})});
       if(!response.ok){setError("Invalid Secret Code. Please try again.");return;}
       const dashboard=await response.json();
-      sessionStorage.setItem("honest-mirror-private-dashboard",JSON.stringify(dashboard));
+      setActiveSecretCode(secretCode);
+      setDashboard(dashboard);
+      setSecretCode("");
       router.push("/private-dashboard");
     }catch{setError("Invalid Secret Code. Please try again.");}finally{setBusy(false);}
   }
